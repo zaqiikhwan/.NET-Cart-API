@@ -35,6 +35,9 @@ Kalau skill tidak terpasang: pakai `docs/grill-me-fallback.md`.
 Tunjukkan file yang dihasilkan di folder `specs/` dan bahas plan-nya sebentar
 (ini langkah review manusia).
 
+Opsional, kalau waktu cukup: jalankan `/speckit-clarify` **setelah specify dan
+sebelum plan**. Agent akan bertanya soal bagian spec yang masih belum jelas.
+
 ## 3. Tasks dan implement (±5 menit)
 
 ```
@@ -42,7 +45,13 @@ Tunjukkan file yang dihasilkan di folder `specs/` dan bahas plan-nya sebentar
 ```
 
 Buka `tasks.md` sebentar dan pastikan User Story 1 adalah soal cancel checkout
-yang tidak menghapus keranjang. Lalu batasi implementasi ke MVP saja (jangan
+yang tidak menghapus keranjang.
+
+Opsional: jalankan `/speckit-analyze` **setelah tasks dan sebelum implement**
+untuk mengecek spec, plan, dan tasks sudah konsisten. Perintah ini hanya membaca
+dan melaporkan, tidak mengubah file.
+
+Lalu batasi implementasi ke MVP saja (jangan
 pakai nomor task, karena nomornya bisa bergeser setiap kali generate):
 
 ```
