@@ -1,0 +1,20 @@
+@host = http://localhost:5080
+@user = zaqi
+
+### Add an item
+POST {{host}}/carts/{{user}}/items
+Content-Type: application/json
+
+{ "productId": "SKU-001", "quantity": 2, "unitPrice": 150000 }
+
+### See the cart
+GET {{host}}/carts/{{user}}
+
+### Start checkout
+POST {{host}}/carts/{{user}}/checkout
+
+### Cancel checkout (today: the cart is deleted - this is what CART-142 wants to change)
+POST {{host}}/carts/{{user}}/checkout/cancel
+
+### Cart is gone
+GET {{host}}/carts/{{user}}

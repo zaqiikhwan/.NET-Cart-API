@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CartApi/CartApi.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CartApi.Tests/CartApi.Tests.csproj" />
+  </Folder>
+</Solution>
