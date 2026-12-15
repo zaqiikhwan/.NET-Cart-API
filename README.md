@@ -42,6 +42,8 @@ dotnet run --project src/CartApi          # http://localhost:5080
 | `docs/demo-script.md` | Langkah demo live, lengkap dengan perintahnya |
 | `docs/constitution-input.md` | Teks untuk `/speckit-constitution` |
 | `docs/grill-me-fallback.md` | Prompt cadangan kalau skill grill-me gagal dipasang |
+| `AGENTS.md` / `CLAUDE.md` | Aturan bahasa: sesi grill-me dalam Bahasa Indonesia, artefak Spec Kit dan kode dalam bahasa Inggris |
+| `.claude/skills/humanizer-id` | Skill supaya teks Bahasa Indonesia terdengar natural, bukan seperti tulisan AI |
 
 Belum pakai .NET 10? Ganti `net10.0` di kedua file `.csproj` dengan versi SDK
 yang kamu punya. `CartDemo.slnx` butuh SDK yang mendukung format `.slnx`

@@ -22,6 +22,10 @@ Pertanyaan yang biasanya muncul: berapa lama keranjang disimpan, user tamu atau
 login, consent untuk reminder, harga dan stok berubah, siapa yang mengirim
 reminder. Di akhir, minta agent menulis ringkasan keputusannya.
 
+Pertanyaan dan ringkasannya otomatis dalam Bahasa Indonesia (aturan di
+`AGENTS.md`, dirapikan dengan skill `humanizer-id`). Spec yang dibuat setelahnya
+tetap dalam bahasa Inggris.
+
 Kalau skill tidak terpasang: pakai `docs/grill-me-fallback.md`.
 
 ## 2. Constitution, specify, plan (±5 menit)
