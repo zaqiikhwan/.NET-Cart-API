@@ -27,9 +27,9 @@ Kalau skill tidak terpasang: pakai `docs/grill-me-fallback.md`.
 ## 2. Constitution, specify, plan (±5 menit)
 
 ```
-/speckit.constitution   <tempel isi docs/constitution-input.md>
-/speckit.specify        <tempel ringkasan keputusan dari grill-me>
-/speckit.plan           .NET 10 minimal API, in-memory repository, xUnit, TimeProvider untuk waktu
+/speckit-constitution   <tempel isi docs/constitution-input.md>
+/speckit-specify        <tempel ringkasan keputusan dari grill-me>
+/speckit-plan           .NET 10 minimal API, in-memory repository, xUnit, TimeProvider untuk waktu
 ```
 
 Tunjukkan file yang dihasilkan di folder `specs/` dan bahas plan-nya sebentar
@@ -38,8 +38,8 @@ Tunjukkan file yang dihasilkan di folder `specs/` dan bahas plan-nya sebentar
 ## 3. Tasks dan implement (±5 menit)
 
 ```
-/speckit.tasks
-/speckit.implement      kerjakan task pertama saja
+/speckit-tasks
+/speckit-implement      kerjakan task pertama saja
 ```
 
 Lalu jalankan:
@@ -54,4 +54,4 @@ spec baru.
 ## Kalau ada masalah
 
 - Agent lambat atau internet putus → putar rekaman latihan.
-- Perintah `/speckit.*` tidak muncul → restart agent di folder repo ini.
+- Perintah `/speckit-*` tidak muncul → restart agent di folder repo ini.

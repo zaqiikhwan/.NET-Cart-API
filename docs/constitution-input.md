@@ -1,6 +1,6 @@
-# Input for /speckit.constitution
+# Input for /speckit-constitution
 
-Paste the text below after `/speckit.constitution` during the demo.
+Paste the text below after `/speckit-constitution` during the demo.
 
 ---
 

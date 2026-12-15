@@ -40,7 +40,7 @@ dotnet run --project src/CartApi          # http://localhost:5080
 | `tests/CartApi.Tests` | Test xUnit untuk perilaku saat ini |
 | `docs/tickets/CART-142-…` | Tiket demo yang sengaja tidak jelas |
 | `docs/demo-script.md` | Langkah demo live, lengkap dengan perintahnya |
-| `docs/constitution-input.md` | Teks untuk `/speckit.constitution` |
+| `docs/constitution-input.md` | Teks untuk `/speckit-constitution` |
 | `docs/grill-me-fallback.md` | Prompt cadangan kalau skill grill-me gagal dipasang |
 
 Belum pakai .NET 10? Ganti `net10.0` di kedua file `.csproj` dengan versi SDK
