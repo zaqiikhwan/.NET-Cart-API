@@ -13,8 +13,8 @@ GET {{host}}/carts/{{user}}
 ### Start checkout
 POST {{host}}/carts/{{user}}/checkout
 
-### Cancel checkout (today: the cart is deleted - this is what CART-142 wants to change)
+### Cancel checkout (CART-142: the cart is kept)
 POST {{host}}/carts/{{user}}/checkout/cancel
 
-### Cart is gone
+### Cart is still there: 200, status Active, same items, checkoutCancelledAt set
 GET {{host}}/carts/{{user}}

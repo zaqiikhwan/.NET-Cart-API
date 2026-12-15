@@ -30,6 +30,9 @@ public sealed class Cart
     public DateTimeOffset UpdatedAt { get; private set; }
     public CartStatus Status { get; private set; } = CartStatus.Active;
 
+    /// <summary>When checkout was last cancelled; null if never cancelled (CART-142).</summary>
+    public DateTimeOffset? CheckoutCancelledAt { get; private set; }
+
     public IReadOnlyCollection<CartItem> Items => _items.Values;
     public decimal Total => _items.Values.Sum(i => i.LineTotal);
     public bool IsEmpty => _items.Count == 0;
@@ -66,6 +69,20 @@ public sealed class Cart
             throw new InvalidOperationException("Cannot check out an empty cart.");
 
         Status = CartStatus.CheckingOut;
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// Cancels checkout but keeps the cart: it becomes editable again with the same
+    /// items and prices, and the cancel time is recorded.
+    /// </summary>
+    public void CancelCheckout(DateTimeOffset now)
+    {
+        if (Status != CartStatus.CheckingOut)
+            throw new InvalidOperationException("Cart is not in checkout.");
+
+        Status = CartStatus.Active;
+        CheckoutCancelledAt = now;
         UpdatedAt = now;
     }
 

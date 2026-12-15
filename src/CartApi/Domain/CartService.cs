@@ -43,15 +43,16 @@ public sealed class CartService(ICartRepository repository, TimeProvider clock)
     }
 
     /// <summary>
-    /// Current behaviour: cancelling checkout throws the whole cart away.
-    /// Ticket CART-142 (docs/tickets) asks to change this. Do NOT change it
-    /// before running /grill-me and the Spec Kit flow during the demo.
+    /// Cancels checkout and keeps the cart (CART-142). Returns false when there is
+    /// no cart or the cart is not in checkout.
     /// </summary>
     public bool CancelCheckout(string userId)
     {
         var cart = repository.Get(userId);
         if (cart is null || cart.Status != CartStatus.CheckingOut) return false;
 
-        return repository.Delete(userId);
+        cart.CancelCheckout(clock.GetUtcNow());
+        repository.Save(cart);
+        return true;
     }
 }

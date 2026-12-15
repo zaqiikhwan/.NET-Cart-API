@@ -62,10 +62,11 @@ static CartDto ToDto(Cart cart) => new(
     cart.Status.ToString(),
     cart.Items.Select(i => new CartItemDto(i.ProductId, i.Quantity, i.UnitPrice, i.LineTotal)).ToList(),
     cart.Total,
-    cart.UpdatedAt);
+    cart.UpdatedAt,
+    cart.CheckoutCancelledAt);
 
 public sealed record AddItemRequest(string ProductId, int Quantity, decimal UnitPrice);
 public sealed record CartItemDto(string ProductId, int Quantity, decimal UnitPrice, decimal LineTotal);
-public sealed record CartDto(string UserId, string Status, IReadOnlyList<CartItemDto> Items, decimal Total, DateTimeOffset UpdatedAt);
+public sealed record CartDto(string UserId, string Status, IReadOnlyList<CartItemDto> Items, decimal Total, DateTimeOffset UpdatedAt, DateTimeOffset? CheckoutCancelledAt);
 
 public partial class Program { }

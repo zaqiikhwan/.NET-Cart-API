@@ -7,7 +7,7 @@ public class CartServiceTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 15, 9, 0, 0, TimeSpan.Zero);
 
-    private readonly FixedClock _clock = new(Start);
+    private readonly TestClock _clock = new(Start);
     private readonly InMemoryCartRepository _repository = new();
     private readonly CartService _service;
 
@@ -64,16 +64,46 @@ public class CartServiceTests
     }
 
     [Fact]
-    public void CancelCheckout_currently_deletes_the_cart()
+    public void CancelCheckout_keeps_cart_active_with_same_items()
     {
-        // Documents today's behaviour. CART-142 will change this test.
-        _service.AddItem("zaqi", "SKU-001", 1, 10m);
+        // CART-142: cancelling checkout no longer deletes the cart.
+        _service.AddItem("zaqi", "SKU-001", 2, 150_000m);
+        _service.AddItem("zaqi", "SKU-002", 1, 50_000m);
         _service.StartCheckout("zaqi");
+        _clock.Advance(TimeSpan.FromMinutes(5));
 
         var cancelled = _service.CancelCheckout("zaqi");
 
         Assert.True(cancelled);
-        Assert.Null(_service.Find("zaqi"));
+        var cart = _service.Find("zaqi");
+        Assert.NotNull(cart);
+        Assert.Equal(CartStatus.Active, cart.Status);
+        Assert.Equal(2, cart.Items.Count);
+        Assert.Equal(350_000m, cart.Total);
+        Assert.Equal(150_000m, cart.Items.Single(i => i.ProductId == "SKU-001").UnitPrice);
+        Assert.Equal(_clock.Now, cart.CheckoutCancelledAt);
+    }
+
+    [Fact]
+    public void CancelCheckout_then_cart_is_editable_again()
+    {
+        _service.AddItem("zaqi", "SKU-001", 1, 10m);
+        _service.StartCheckout("zaqi");
+        _service.CancelCheckout("zaqi");
+
+        var cart = _service.AddItem("zaqi", "SKU-002", 1, 20m);
+        Assert.Equal(2, cart.Items.Count);
+
+        Assert.True(_service.RemoveItem("zaqi", "SKU-001"));
+        Assert.Single(_service.Find("zaqi")!.Items);
+    }
+
+    [Fact]
+    public void New_cart_has_no_checkout_cancelled_time()
+    {
+        var cart = _service.AddItem("zaqi", "SKU-001", 1, 10m);
+
+        Assert.Null(cart.CheckoutCancelledAt);
     }
 
     [Fact]
@@ -83,10 +113,5 @@ public class CartServiceTests
 
         Assert.False(_service.CancelCheckout("zaqi"));
         Assert.NotNull(_service.Find("zaqi"));
-    }
-
-    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
-    {
-        public override DateTimeOffset GetUtcNow() => now;
     }
 }
