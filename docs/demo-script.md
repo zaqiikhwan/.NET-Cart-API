@@ -39,8 +39,18 @@ Tunjukkan file yang dihasilkan di folder `specs/` dan bahas plan-nya sebentar
 
 ```
 /speckit-tasks
-/speckit-implement      kerjakan task pertama saja
 ```
+
+Buka `tasks.md` sebentar dan pastikan User Story 1 adalah soal cancel checkout
+yang tidak menghapus keranjang. Lalu batasi implementasi ke MVP saja (jangan
+pakai nomor task, karena nomornya bisa bergeser setiap kali generate):
+
+```
+/speckit-implement Kerjakan hanya MVP: Setup, Foundational, dan User Story 1 saja. Berhenti setelah User Story 1 selesai, jangan lanjut ke User Story 2 dan seterusnya. Jalankan dotnet test di akhir.
+```
+
+Kalau agent tetap lanjut melewati User Story 1, tekan Esc. Hasil yang sudah
+jadi tetap ada.
 
 Lalu jalankan:
 
@@ -54,4 +64,6 @@ spec baru.
 ## Kalau ada masalah
 
 - Agent lambat atau internet putus → putar rekaman latihan.
+- Implementasi macet → `git stash -u` lalu `git checkout backup/cart-142`
+  untuk menunjukkan hasil lengkap dari gladi (29 task, 46 test).
 - Perintah `/speckit-*` tidak muncul → restart agent di folder repo ini.
