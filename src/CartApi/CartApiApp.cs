@@ -1,9 +1,13 @@
+using System.Globalization;
 using System.Threading.RateLimiting;
 using CartApi.Domain;
 using CartApi.Infrastructure;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 namespace CartApi;
 
@@ -14,10 +18,12 @@ public static class CartApiApp
     public static WebApplication Build(string[] args, TimeProvider? clock = null)
     {
         var builder = WebApplication.CreateBuilder(args);
+        var effectiveClock = clock ?? TimeProvider.System;
 
         builder.Services.AddProblemDetails();
         builder.Services.AddOpenApi();
-        builder.Services.AddSingleton(clock ?? TimeProvider.System);
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddSingleton(effectiveClock);
 
         var storageProvider = builder.Configuration["Storage:Provider"] ?? "Sqlite";
         var healthChecks = builder.Services.AddHealthChecks();
@@ -36,16 +42,51 @@ public static class CartApiApp
 
         builder.Services.AddSingleton<CartService>();
 
+        var jwtOptions = new JwtOptions();
+        builder.Configuration.GetSection("Auth:Jwt").Bind(jwtOptions);
+        builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection("Auth:Jwt"));
+        builder.Services.AddSingleton<JwtTokenService>();
+        builder.Services.AddSingleton<IAuthorizationHandler, ShopperCartOwnerHandler>();
+
         builder.Services
-            .AddAuthentication(ApiKeyOptions.SchemeName)
+            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
+            {
+                options.TimeProvider = effectiveClock;
+                options.TokenValidationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuer = true,
+                    ValidIssuer = jwtOptions.Issuer,
+                    ValidateAudience = true,
+                    ValidAudience = jwtOptions.Audience,
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = jwtOptions.GetSymmetricSecurityKey(),
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.FromSeconds(5),
+                    LifetimeValidator = (notBefore, expires, _, _) =>
+                    {
+                        var now = effectiveClock.GetUtcNow().UtcDateTime;
+                        return (notBefore is null || now >= notBefore.Value.AddSeconds(-5))
+                            && (expires is null || now <= expires.Value.AddSeconds(5));
+                    }
+                };
+            })
             .AddScheme<ApiKeyOptions, ApiKeyAuthenticationHandler>(ApiKeyOptions.SchemeName, options =>
             {
                 builder.Configuration.GetSection("Auth").Bind(options);
             });
 
         builder.Services.AddAuthorizationBuilder()
-            .AddPolicy("Shopper", policy => policy.RequireRole("Shopper"))
-            .AddPolicy("Marketing", policy => policy.RequireRole("Marketing"));
+            .AddPolicy("Shopper", policy =>
+            {
+                policy.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme);
+                policy.Requirements.Add(new ShopperCartOwnerRequirement());
+            })
+            .AddPolicy("Marketing", policy =>
+            {
+                policy.AddAuthenticationSchemes(ApiKeyOptions.SchemeName);
+                policy.RequireRole("Marketing");
+            });
 
         var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 100);
         var windowSeconds = builder.Configuration.GetValue("RateLimiting:WindowSeconds", 60);
@@ -78,18 +119,18 @@ public static class CartApiApp
         {
             var dbFactory = app.Services.GetRequiredService<IDbContextFactory<CartDbContext>>();
             using var db = dbFactory.CreateDbContext();
-            db.Database.EnsureCreated();
+            db.Database.Migrate();
         }
 
         app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAuthorization();
 
-        app.MapCartEndpoints();
+        app.MapCartEndpoints(jwtOptions.EnableDevTokenEndpoint);
         return app;
     }
 
-    public static void MapCartEndpoints(this IEndpointRouteBuilder app)
+    public static void MapCartEndpoints(this IEndpointRouteBuilder app, bool enableDevTokenEndpoint = false)
     {
         app.MapGet("/", () => "Cart API demo for Suit Connect. See CartApi.http or /docs.")
             .AllowAnonymous();
@@ -104,7 +145,25 @@ public static class CartApiApp
             .ExcludeFromDescription()
             .AllowAnonymous();
 
-        // Marketing endpoints
+        if (enableDevTokenEndpoint)
+        {
+            app.MapPost("/auth/token", (TokenRequest request, JwtTokenService tokens) =>
+            {
+                if (string.IsNullOrWhiteSpace(request.UserId))
+                {
+                    return Results.Problem(
+                        detail: "UserId is required.",
+                        statusCode: StatusCodes.Status400BadRequest);
+                }
+
+                var jwt = tokens.IssueShopperToken(request.UserId);
+                return Results.Ok(new TokenResponse(jwt, "Bearer", 3600));
+            })
+            .AllowAnonymous()
+            .WithTags("Auth (Dev)");
+        }
+
+        // Marketing endpoints (API key auth)
         app.MapGet("/carts/reminders/due", (CartService service) =>
                 Results.Ok(service.ListDueReminders().Select(ToDueReminderDto).ToList()))
             .RequireAuthorization("Marketing")
@@ -112,7 +171,10 @@ public static class CartApiApp
             .WithTags("Marketing Reminders");
 
         app.MapPost("/carts/{userId}/reminders", (string userId, CartService service) =>
-                service.RecordReminder(userId) switch
+        {
+            try
+            {
+                return service.RecordReminder(userId) switch
                 {
                     RecordReminderResult.Recorded => Results.NoContent(),
                     RecordReminderResult.NotFound => Results.NotFound(),
@@ -120,26 +182,46 @@ public static class CartApiApp
                         detail: "Cart is not due for a reminder.",
                         statusCode: StatusCodes.Status409Conflict),
                     _ => Results.StatusCode(StatusCodes.Status500InternalServerError)
-                })
-            .RequireAuthorization("Marketing")
-            .RequireRateLimiting(RateLimitPolicy)
-            .WithTags("Marketing Reminders");
+                };
+            }
+            catch (CartConcurrencyException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+            }
+        })
+        .RequireAuthorization("Marketing")
+        .RequireRateLimiting(RateLimitPolicy)
+        .WithTags("Marketing Reminders");
 
-        // Shopper endpoints
+        // Shopper endpoints (JWT Bearer auth + per-user isolation + ETag/If-Match)
         var carts = app.MapGroup("/carts/{userId}")
             .RequireAuthorization("Shopper")
             .RequireRateLimiting(RateLimitPolicy)
             .WithTags("Shopper Cart");
 
-        carts.MapGet("/", (string userId, CartService service) =>
-            service.Find(userId) is { } cart ? Results.Ok(ToDto(cart)) : Results.NotFound());
-
-        carts.MapPost("/items", (string userId, AddItemRequest request, CartService service) =>
+        carts.MapGet("/", (string userId, HttpResponse response, CartService service) =>
         {
+            if (service.Find(userId) is not { } cart)
+                return Results.NotFound();
+
+            SetETag(response, cart);
+            return Results.Ok(ToDto(cart));
+        });
+
+        carts.MapPost("/items", (string userId, AddItemRequest request, HttpRequest httpRequest, HttpResponse response, CartService service) =>
+        {
+            if (CheckPrecondition(httpRequest, service, userId) is { } failed)
+                return failed;
+
             try
             {
                 var cart = service.AddItem(userId, request.ProductId, request.Quantity, request.UnitPrice);
+                SetETag(response, cart);
                 return Results.Ok(ToDto(cart));
+            }
+            catch (CartConcurrencyException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or OverflowException)
             {
@@ -147,11 +229,18 @@ public static class CartApiApp
             }
         });
 
-        carts.MapDelete("/items/{productId}", (string userId, string productId, CartService service) =>
+        carts.MapDelete("/items/{productId}", (string userId, string productId, HttpRequest httpRequest, CartService service) =>
         {
+            if (CheckPrecondition(httpRequest, service, userId) is { } failed)
+                return failed;
+
             try
             {
                 return service.RemoveItem(userId, productId) ? Results.NoContent() : Results.NotFound();
+            }
+            catch (CartConcurrencyException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
             }
             catch (InvalidOperationException ex)
             {
@@ -159,37 +248,103 @@ public static class CartApiApp
             }
         });
 
-        carts.MapPost("/checkout", (string userId, CartService service) =>
+        carts.MapPost("/checkout", (string userId, HttpRequest httpRequest, HttpResponse response, CartService service) =>
         {
+            if (CheckPrecondition(httpRequest, service, userId) is { } failed)
+                return failed;
+
             try
             {
-                return Results.Ok(ToDto(service.StartCheckout(userId)));
+                var cart = service.StartCheckout(userId);
+                SetETag(response, cart);
+                return Results.Ok(ToDto(cart));
             }
             catch (KeyNotFoundException)
             {
                 return Results.NotFound();
             }
+            catch (CartConcurrencyException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+            }
             catch (InvalidOperationException ex)
             {
                 return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status400BadRequest);
             }
         });
 
-        carts.MapPost("/checkout/cancel", (string userId, CartService service) =>
-            service.CancelCheckout(userId) switch
-            {
-                CancelCheckoutResult.Cancelled => Results.NoContent(),
-                CancelCheckoutResult.NotFound => Results.NotFound(),
-                CancelCheckoutResult.NotInCheckout => Results.Problem(
-                    detail: "Cart is not in checkout.",
-                    statusCode: StatusCodes.Status409Conflict),
-                _ => Results.StatusCode(StatusCodes.Status500InternalServerError)
-            });
+        carts.MapPost("/checkout/cancel", (string userId, HttpRequest httpRequest, CartService service) =>
+        {
+            if (CheckPrecondition(httpRequest, service, userId) is { } failed)
+                return failed;
 
-        carts.MapPut("/reminder-consent", (string userId, SetConsentRequest request, CartService service) =>
-            service.SetReminderConsent(userId, request.Consent) is { } cart
-                ? Results.Ok(ToDto(cart))
-                : Results.NotFound());
+            try
+            {
+                return service.CancelCheckout(userId) switch
+                {
+                    CancelCheckoutResult.Cancelled => Results.NoContent(),
+                    CancelCheckoutResult.NotFound => Results.NotFound(),
+                    CancelCheckoutResult.NotInCheckout => Results.Problem(
+                        detail: "Cart is not in checkout.",
+                        statusCode: StatusCodes.Status409Conflict),
+                    _ => Results.StatusCode(StatusCodes.Status500InternalServerError)
+                };
+            }
+            catch (CartConcurrencyException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+            }
+        });
+
+        carts.MapPut("/reminder-consent", (string userId, SetConsentRequest request, HttpRequest httpRequest, HttpResponse response, CartService service) =>
+        {
+            if (CheckPrecondition(httpRequest, service, userId) is { } failed)
+                return failed;
+
+            try
+            {
+                if (service.SetReminderConsent(userId, request.Consent) is not { } cart)
+                    return Results.NotFound();
+
+                SetETag(response, cart);
+                return Results.Ok(ToDto(cart));
+            }
+            catch (CartConcurrencyException ex)
+            {
+                return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+            }
+        });
+    }
+
+    private static void SetETag(HttpResponse response, Cart cart) =>
+        response.Headers.ETag = FormatETag(cart.Version);
+
+    private static string FormatETag(long version) =>
+        $"\"{version.ToString(CultureInfo.InvariantCulture)}\"";
+
+    private static IResult? CheckPrecondition(HttpRequest request, CartService service, string userId)
+    {
+        if (!request.Headers.TryGetValue("If-Match", out var ifMatchValues))
+            return null;
+
+        var ifMatch = ifMatchValues.ToString().Trim();
+        if (string.IsNullOrEmpty(ifMatch) || ifMatch == "*")
+            return null;
+
+        var existing = service.Find(userId);
+        if (existing is null)
+            return null;
+
+        var currentETag = FormatETag(existing.Version);
+        if (!string.Equals(ifMatch, currentETag, StringComparison.Ordinal))
+        {
+            return Results.Problem(
+                title: "Precondition Failed",
+                detail: $"ETag mismatch: expected {currentETag}, got {ifMatch}.",
+                statusCode: StatusCodes.Status412PreconditionFailed);
+        }
+
+        return null;
     }
 
     private const string ScalarDocsHtml = """
@@ -215,7 +370,8 @@ public static class CartApiApp
         cart.UpdatedAt,
         cart.CheckoutCancelledAt,
         cart.ReminderConsent,
-        cart.RemindersSent);
+        cart.RemindersSent,
+        cart.Version);
 
     private static DueReminderDto ToDueReminderDto(Cart cart) => new(
         cart.UserId,
@@ -225,6 +381,8 @@ public static class CartApiApp
         cart.RemindersSent);
 }
 
+public sealed record TokenRequest(string UserId);
+public sealed record TokenResponse(string AccessToken, string TokenType, int ExpiresInSeconds);
 public sealed record AddItemRequest(string ProductId, int Quantity, decimal UnitPrice);
 public sealed record SetConsentRequest(bool Consent);
 public sealed record CartItemDto(string ProductId, int Quantity, decimal UnitPrice, decimal LineTotal);
@@ -236,7 +394,8 @@ public sealed record CartDto(
     DateTimeOffset UpdatedAt,
     DateTimeOffset? CheckoutCancelledAt,
     bool ReminderConsent,
-    int RemindersSent);
+    int RemindersSent,
+    long Version);
 public sealed record DueReminderDto(
     string UserId,
     IReadOnlyList<CartItemDto> Items,

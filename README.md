@@ -28,7 +28,7 @@ Skrip ini akan menjalankan test, membuat commit awal, menjalankan
 Cek manual:
 
 ```bash
-dotnet test CartDemo.slnx                 # 44 test harus lulus (8 test di branch main)
+dotnet test CartDemo.slnx                 # 46 test harus lulus (8 test di tag demo-start)
 dotnet run --project src/CartApi          # http://localhost:5080 (docs: /docs, health: /health)
 docker compose up --build                 # alternatif via Docker
 ```

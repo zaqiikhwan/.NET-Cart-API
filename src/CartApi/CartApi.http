@@ -1,6 +1,5 @@
 @host = http://localhost:5080
 @user = zaqi
-@shopperKey = dev-shopper-key
 @marketingKey = dev-marketing-key
 
 ### Health check
@@ -9,40 +8,50 @@ GET {{host}}/health
 ### OpenAPI specification
 GET {{host}}/openapi/v1.json
 
-### Add an item (Shopper)
+### Mint a dev Shopper JWT (copy accessToken into @token below)
+# @name login
+POST {{host}}/auth/token
+Content-Type: application/json
+
+{ "userId": "{{user}}" }
+
+###
+@token = {{login.response.body.accessToken}}
+
+### Add an item (Shopper JWT)
 POST {{host}}/carts/{{user}}/items
-X-Api-Key: {{shopperKey}}
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "productId": "SKU-001", "quantity": 2, "unitPrice": 150000 }
 
-### Give explicit reminder consent (Shopper)
+### Give explicit reminder consent (Shopper JWT)
 PUT {{host}}/carts/{{user}}/reminder-consent
-X-Api-Key: {{shopperKey}}
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "consent": true }
 
-### See the cart (Shopper)
+### See the cart (returns ETag header)
 GET {{host}}/carts/{{user}}
-X-Api-Key: {{shopperKey}}
+Authorization: Bearer {{token}}
 
-### Start checkout (Shopper)
+### Start checkout (Shopper JWT; optionally pass If-Match: "<version>")
 POST {{host}}/carts/{{user}}/checkout
-X-Api-Key: {{shopperKey}}
+Authorization: Bearer {{token}}
 
 ### Cancel checkout (CART-142: the cart is kept)
 POST {{host}}/carts/{{user}}/checkout/cancel
-X-Api-Key: {{shopperKey}}
+Authorization: Bearer {{token}}
 
 ### Cart is still there: 200, status Active, same items, checkoutCancelledAt set
 GET {{host}}/carts/{{user}}
-X-Api-Key: {{shopperKey}}
+Authorization: Bearer {{token}}
 
-### List carts due for a reminder (Marketing)
+### List carts due for a reminder (Marketing API key)
 GET {{host}}/carts/reminders/due
 X-Api-Key: {{marketingKey}}
 
-### Record a sent reminder (Marketing: 204 when due, 409 when not due, 404 when cart missing)
+### Record a sent reminder (Marketing API key: 204 when due, 409 when not due, 404 when cart missing)
 POST {{host}}/carts/{{user}}/reminders
 X-Api-Key: {{marketingKey}}

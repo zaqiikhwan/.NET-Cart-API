@@ -22,6 +22,8 @@ public sealed class Cart
     private bool _reminderConsent;
     private int _remindersSent;
     private DateTimeOffset? _lastReminderAt;
+    private long _version = 1;
+    private long _persistedVersion;
 
     public Cart(string userId, DateTimeOffset createdAt)
     {
@@ -42,7 +44,8 @@ public sealed class Cart
         bool reminderConsent,
         int remindersSent,
         DateTimeOffset? lastReminderAt,
-        IEnumerable<CartItem> items)
+        IEnumerable<CartItem> items,
+        long version = 1)
     {
         var cart = new Cart(userId, createdAt)
         {
@@ -51,7 +54,9 @@ public sealed class Cart
             _checkoutCancelledAt = checkoutCancelledAt,
             _reminderConsent = reminderConsent,
             _remindersSent = remindersSent,
-            _lastReminderAt = lastReminderAt
+            _lastReminderAt = lastReminderAt,
+            _version = version,
+            _persistedVersion = version
         };
 
         foreach (var item in items)
@@ -77,6 +82,17 @@ public sealed class Cart
 
     /// <summary>When the last reminder in the current cycle was recorded (CART-142).</summary>
     public DateTimeOffset? LastReminderAt { get { lock (_sync) return _lastReminderAt; } }
+
+    /// <summary>Monotonic optimistic-concurrency version (used for ETag / RowVersion).</summary>
+    public long Version { get { lock (_sync) return _version; } }
+
+    /// <summary>Version last persisted to storage (0 for brand-new carts).</summary>
+    public long PersistedVersion { get { lock (_sync) return _persistedVersion; } }
+
+    public void MarkPersisted()
+    {
+        lock (_sync) _persistedVersion = _version;
+    }
 
     public IReadOnlyCollection<CartItem> Items
     {
@@ -121,6 +137,7 @@ public sealed class Cart
 
             ResetReminderCycle();
             _updatedAt = now;
+            _version++;
         }
     }
 
@@ -134,6 +151,7 @@ public sealed class Cart
             {
                 ResetReminderCycle();
                 _updatedAt = now;
+                _version++;
             }
             return removed;
         }
@@ -150,6 +168,7 @@ public sealed class Cart
             _status = CartStatus.CheckingOut;
             ResetReminderCycle();
             _updatedAt = now;
+            _version++;
         }
     }
 
@@ -169,6 +188,7 @@ public sealed class Cart
             _remindersSent = 0;
             _lastReminderAt = null;
             _updatedAt = now;
+            _version++;
         }
     }
 
@@ -181,6 +201,7 @@ public sealed class Cart
         {
             _reminderConsent = value;
             _updatedAt = now;
+            _version++;
         }
     }
 
@@ -196,6 +217,7 @@ public sealed class Cart
 
             _remindersSent++;
             _lastReminderAt = now;
+            _version++;
         }
     }
 

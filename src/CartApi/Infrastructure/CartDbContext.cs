@@ -15,6 +15,7 @@ public sealed class CartDbContext(DbContextOptions<CartDbContext> options) : DbC
             entity.ToTable("Carts");
             entity.HasKey(c => c.UserId);
             entity.Property(c => c.Status).HasConversion<string>();
+            entity.Property(c => c.Version).IsConcurrencyToken();
             entity.HasMany(c => c.Items)
                 .WithOne()
                 .HasForeignKey(i => i.UserId)
@@ -39,6 +40,7 @@ public sealed class CartRecord
     public bool ReminderConsent { get; set; }
     public int RemindersSent { get; set; }
     public DateTimeOffset? LastReminderAt { get; set; }
+    public long Version { get; set; } = 1;
     public List<CartItemRecord> Items { get; set; } = [];
 }
 

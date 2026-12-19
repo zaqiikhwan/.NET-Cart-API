@@ -34,6 +34,7 @@ public sealed class SqliteCartRepository(IDbContextFactory<CartDbContext> dbFact
             var created = factory(userId);
             db.Carts.Add(ToRecord(created));
             db.SaveChanges();
+            created.MarkPersisted();
             return created;
         }
     }
@@ -64,12 +65,16 @@ public sealed class SqliteCartRepository(IDbContextFactory<CartDbContext> dbFact
             }
             else
             {
+                if (existing.Version != cart.PersistedVersion)
+                    throw new CartConcurrencyException(cart.UserId, cart.PersistedVersion, existing.Version);
+
                 existing.UpdatedAt = cart.UpdatedAt;
                 existing.Status = cart.Status;
                 existing.CheckoutCancelledAt = cart.CheckoutCancelledAt;
                 existing.ReminderConsent = cart.ReminderConsent;
                 existing.RemindersSent = cart.RemindersSent;
                 existing.LastReminderAt = cart.LastReminderAt;
+                existing.Version = cart.Version;
 
                 db.CartItems.RemoveRange(existing.Items);
                 existing.Items.Clear();
@@ -85,7 +90,21 @@ public sealed class SqliteCartRepository(IDbContextFactory<CartDbContext> dbFact
                 }
             }
 
-            db.SaveChanges();
+            try
+            {
+                db.SaveChanges();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                var currentVersion = db.Carts
+                    .AsNoTracking()
+                    .Where(c => c.UserId == cart.UserId)
+                    .Select(c => c.Version)
+                    .FirstOrDefault();
+                throw new CartConcurrencyException(cart.UserId, cart.PersistedVersion, currentVersion);
+            }
+
+            cart.MarkPersisted();
         }
     }
 
@@ -99,7 +118,8 @@ public sealed class SqliteCartRepository(IDbContextFactory<CartDbContext> dbFact
             r.ReminderConsent,
             r.RemindersSent,
             r.LastReminderAt,
-            r.Items.Select(i => new CartItem(i.ProductId, i.Quantity, i.UnitPrice)));
+            r.Items.Select(i => new CartItem(i.ProductId, i.Quantity, i.UnitPrice)),
+            r.Version);
 
     private static CartRecord ToRecord(Cart cart) => new()
     {
@@ -111,6 +131,7 @@ public sealed class SqliteCartRepository(IDbContextFactory<CartDbContext> dbFact
         ReminderConsent = cart.ReminderConsent,
         RemindersSent = cart.RemindersSent,
         LastReminderAt = cart.LastReminderAt,
+        Version = cart.Version,
         Items = cart.Items.Select(i => new CartItemRecord
         {
             UserId = cart.UserId,

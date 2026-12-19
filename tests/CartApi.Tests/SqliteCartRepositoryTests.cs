@@ -15,7 +15,7 @@ public sealed class SqliteCartRepositoryTests : IDisposable
     {
         _connectionString = $"Data Source={_dbPath}";
         using var db = CreateFactory().CreateDbContext();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
     }
 
     public void Dispose()
@@ -63,6 +63,7 @@ public sealed class SqliteCartRepositoryTests : IDisposable
         Assert.Equal(1, restored.RemindersSent);
         Assert.Equal(start.AddMinutes(5), restored.CheckoutCancelledAt);
         Assert.Equal(start.AddMinutes(5).AddHours(24), restored.LastReminderAt);
+        Assert.True(restored.Version > 1);
         Assert.Single(repo2.GetAll());
     }
 
@@ -81,6 +82,28 @@ public sealed class SqliteCartRepositoryTests : IDisposable
         Assert.NotNull(reloaded);
         var remaining = Assert.Single(reloaded.Items);
         Assert.Equal("SKU-002", remaining.ProductId);
+    }
+
+    [Fact]
+    public void Conflicting_concurrent_saves_throw_CartConcurrencyException()
+    {
+        var now = new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero);
+        var repo = new SqliteCartRepository(CreateFactory());
+
+        var initial = repo.GetOrAdd("zaqi", id => new Cart(id, now));
+        initial.AddItem("SKU-001", 1, 10m, now);
+        repo.Save(initial);
+
+        // Two callers load the same version
+        var readerA = repo.Get("zaqi")!;
+        var readerB = repo.Get("zaqi")!;
+
+        readerA.AddItem("SKU-002", 1, 20m, now.AddMinutes(1));
+        repo.Save(readerA);
+
+        readerB.AddItem("SKU-003", 1, 30m, now.AddMinutes(2));
+        var ex = Assert.Throws<CartConcurrencyException>(() => repo.Save(readerB));
+        Assert.Equal("zaqi", ex.UserId);
     }
 
     private sealed class SimpleDbContextFactory(DbContextOptions<CartDbContext> options)
