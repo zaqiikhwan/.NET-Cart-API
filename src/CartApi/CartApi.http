@@ -7,6 +7,12 @@ Content-Type: application/json
 
 { "productId": "SKU-001", "quantity": 2, "unitPrice": 150000 }
 
+### Give explicit reminder consent
+PUT {{host}}/carts/{{user}}/reminder-consent
+Content-Type: application/json
+
+{ "consent": true }
+
 ### See the cart
 GET {{host}}/carts/{{user}}
 
@@ -18,3 +24,9 @@ POST {{host}}/carts/{{user}}/checkout/cancel
 
 ### Cart is still there: 200, status Active, same items, checkoutCancelledAt set
 GET {{host}}/carts/{{user}}
+
+### List carts due for a reminder (24h / 72h after cancel, within 30 days)
+GET {{host}}/carts/reminders/due
+
+### Record a sent reminder (204 when due, 409 when not due, 404 when cart missing)
+POST {{host}}/carts/{{user}}/reminders

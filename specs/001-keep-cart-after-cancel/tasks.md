@@ -76,22 +76,22 @@ Single project: `src/CartApi/` and `tests/CartApi.Tests/` at the repository root
 
 ### Tests for User Story 2 ⚠️ (write first, must fail)
 
-- [ ] T013 [P] [US2] Create tests/CartApi.Tests/ReminderConsentTests.cs with these tests:
+- [X] T013 [P] [US2] Create tests/CartApi.Tests/ReminderConsentTests.cs with these tests:
   - a new cart has `ReminderConsent == false`
   - `SetReminderConsent(true)` turns it on
   - `SetReminderConsent(false)` withdraws it
   - consent can be changed while the cart is `CheckingOut`
   - consent stays on after `AddItem`, `RemoveItem` and `StartCheckout`
   - `SetReminderConsent` for a missing cart returns null
-- [ ] T014 [US2] Run `dotnet test CartDemo.slnx` and confirm that the T013 tests fail
+- [X] T014 [US2] Run `dotnet test CartDemo.slnx` and confirm that the T013 tests fail
 
 ### Implementation for User Story 2
 
-- [ ] T015 [US2] In src/CartApi/Domain/Cart.cs, add `ReminderConsent` (data-model.md `Cart.ReminderConsent`) and `SetReminderConsent(bool value, DateTimeOffset now)`. It must not call `EnsureActive` (research.md R7) and must set `UpdatedAt`.
-- [ ] T016 [US2] Add `Cart? SetReminderConsent(string userId, bool consent)` in src/CartApi/Domain/CartService.cs. It returns null when the cart is missing, and otherwise saves the cart and returns it.
-- [ ] T017 [US2] In src/CartApi/Program.cs, add `PUT /carts/{userId}/reminder-consent` with a `SetConsentRequest(bool Consent)` record, returning 200 with `CartDto` or 404. Add `ReminderConsent` to `CartDto`. See contracts/http-api.md.
-- [ ] T018 [US2] Add a consent request to src/CartApi/CartApi.http
-- [ ] T019 [US2] Run `dotnet test CartDemo.slnx` and confirm that all tests pass
+- [X] T015 [US2] In src/CartApi/Domain/Cart.cs, add `ReminderConsent` (data-model.md `Cart.ReminderConsent`) and `SetReminderConsent(bool value, DateTimeOffset now)`. It must not call `EnsureActive` (research.md R7) and must set `UpdatedAt`.
+- [X] T016 [US2] Add `Cart? SetReminderConsent(string userId, bool consent)` in src/CartApi/Domain/CartService.cs. It returns null when the cart is missing, and otherwise saves the cart and returns it.
+- [X] T017 [US2] In src/CartApi/Program.cs, add `PUT /carts/{userId}/reminder-consent` with a `SetConsentRequest(bool Consent)` record, returning 200 with `CartDto` or 404. Add `ReminderConsent` to `CartDto`. See contracts/http-api.md.
+- [X] T018 [US2] Add a consent request to src/CartApi/CartApi.http
+- [X] T019 [US2] Run `dotnet test CartDemo.slnx` and confirm that all tests pass
 
 **Checkpoint**: US1 and US2 both work on their own.
 
@@ -105,7 +105,7 @@ Single project: `src/CartApi/` and `tests/CartApi.Tests/` at the repository root
 
 ### Tests for User Story 3 ⚠️ (write first, must fail)
 
-- [ ] T020 [P] [US3] Create tests/CartApi.Tests/ReminderPolicyTests.cs with `ReminderPolicy.IsDue` tests:
+- [X] T020 [P] [US3] Create tests/CartApi.Tests/ReminderPolicyTests.cs with `ReminderPolicy.IsDue` tests:
   - not due at cancel + 23:59:59, due at cancel + 24 h
   - after 1 reminder, not due at 71:59:59 and due at 72 h
   - after 2 reminders, never due
@@ -113,7 +113,7 @@ Single project: `src/CartApi/` and `tests/CartApi.Tests/` at the repository root
   - not due without consent
   - not due when empty
   - not due when never cancelled
-- [ ] T021 [P] [US3] Create tests/CartApi.Tests/ReminderServiceTests.cs with these tests:
+- [X] T021 [P] [US3] Create tests/CartApi.Tests/ReminderServiceTests.cs with these tests:
   - `ListDueReminders` returns only due carts
   - `RecordReminder` on a due cart returns `Recorded`, increments `RemindersSent` and sets `LastReminderAt`
   - an immediate retry returns `NotDue` and changes nothing
@@ -121,26 +121,26 @@ Single project: `src/CartApi/` and `tests/CartApi.Tests/` at the repository root
   - `AddItem`, a successful `RemoveItem` and `StartCheckout` each clear `CheckoutCancelledAt`, `RemindersSent` and `LastReminderAt`, but not `ReminderConsent`
   - a no-op `RemoveItem` does not reset
   - a second cancel starts a new cycle with `RemindersSent == 0`
-- [ ] T022 [US3] Run `dotnet test CartDemo.slnx` and confirm that the T020–T021 tests fail
+- [X] T022 [US3] Run `dotnet test CartDemo.slnx` and confirm that the T020–T021 tests fail
 
 ### Implementation for User Story 3
 
-- [ ] T023 [P] [US3] Create src/CartApi/Domain/ReminderPolicy.cs with the constants and `IsDue(Cart cart, DateTimeOffset now)`, exactly as in data-model.md `ReminderPolicy` (boundaries per research.md R2)
-- [ ] T024 [US3] In src/CartApi/Domain/Cart.cs:
+- [X] T023 [P] [US3] Create src/CartApi/Domain/ReminderPolicy.cs with the constants and `IsDue(Cart cart, DateTimeOffset now)`, exactly as in data-model.md `ReminderPolicy` (boundaries per research.md R2)
+- [X] T024 [US3] In src/CartApi/Domain/Cart.cs:
   - add `RemindersSent` (data-model.md `Cart.RemindersSent`) and `LastReminderAt` (data-model.md `Cart.LastReminderAt`)
   - add `RecordReminder(DateTimeOffset now)`, which throws `InvalidOperationException` when `!ReminderPolicy.IsDue(this, now)`
   - add a private `ResetReminderCycle()` that clears `Cart.CheckoutCancelledAt`, `Cart.RemindersSent` and `Cart.LastReminderAt`
   - call `ResetReminderCycle()` from `AddItem`, from `RemoveItem` only when an item was removed, and from `StartCheckout` (research.md R3)
   - make `CancelCheckout` also reset `RemindersSent` and `LastReminderAt` (data-model.md transitions)
-- [ ] T025 [P] [US3] Add `IReadOnlyCollection<Cart> GetAll()` to `ICartRepository` and implement it in `InMemoryCartRepository` as a snapshot taken under the lock, in src/CartApi/Domain/ICartRepository.cs (research.md R4)
-- [ ] T026 [US3] In src/CartApi/Domain/CartService.cs, add `IReadOnlyList<Cart> ListDueReminders()` (filters `GetAll()` with `ReminderPolicy.IsDue` at clock now) and `RecordReminderResult RecordReminder(string userId)`, where the enum is `Recorded`, `NotDue` or `NotFound`. It saves the cart on `Recorded`.
-- [ ] T027 [US3] In src/CartApi/Program.cs, add:
+- [X] T025 [P] [US3] Add `IReadOnlyCollection<Cart> GetAll()` to `ICartRepository` and implement it in `InMemoryCartRepository` as a snapshot taken under the lock, in src/CartApi/Domain/ICartRepository.cs (research.md R4)
+- [X] T026 [US3] In src/CartApi/Domain/CartService.cs, add `IReadOnlyList<Cart> ListDueReminders()` (filters `GetAll()` with `ReminderPolicy.IsDue` at clock now) and `RecordReminderResult RecordReminder(string userId)`, where the enum is `Recorded`, `NotDue` or `NotFound`. It saves the cart on `Recorded`.
+- [X] T027 [US3] In src/CartApi/Program.cs, add:
   - `GET /carts/reminders/due`, returning a `DueReminderDto` list
   - `POST /carts/{userId}/reminders`, mapping the result to 204, 409 with `{ error }`, or 404
   - `RemindersSent` in `CartDto`
   - see contracts/http-api.md
-- [ ] T028 [US3] Add the due-list and record-reminder requests to src/CartApi/CartApi.http
-- [ ] T029 [US3] Run `dotnet test CartDemo.slnx` and confirm that all tests pass
+- [X] T028 [US3] Add the due-list and record-reminder requests to src/CartApi/CartApi.http
+- [X] T029 [US3] Run `dotnet test CartDemo.slnx` and confirm that all tests pass
 
 **Checkpoint**: All three stories work.
 
@@ -148,9 +148,9 @@ Single project: `src/CartApi/` and `tests/CartApi.Tests/` at the repository root
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T030 [P] Update the expected test count in README.md to match the new total
-- [ ] T031 Walk through the manual steps in specs/001-keep-cart-after-cancel/quickstart.md using `dotnet run --project src/CartApi`
-- [ ] T032 Check that no production code uses `DateTime.Now`, `DateTime.UtcNow` or `DateTimeOffset.Now` (constitution III), and that no new PackageReference was added to src/CartApi/CartApi.csproj (constitution IV)
+- [X] T030 [P] Update the expected test count in README.md to match the new total
+- [X] T031 Walk through the manual steps in specs/001-keep-cart-after-cancel/quickstart.md using `dotnet run --project src/CartApi`
+- [X] T032 Check that no production code uses `DateTime.Now`, `DateTime.UtcNow` or `DateTimeOffset.Now` (constitution III), and that no new PackageReference was added to src/CartApi/CartApi.csproj (constitution IV)
 
 ---
 

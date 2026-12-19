@@ -28,7 +28,7 @@ Skrip ini akan menjalankan test, membuat commit awal, menjalankan
 Cek manual:
 
 ```bash
-dotnet test CartDemo.slnx                 # 8 test harus lulus
+dotnet test CartDemo.slnx                 # 39 test harus lulus (8 test di branch main)
 dotnet run --project src/CartApi          # http://localhost:5080
 ```
 

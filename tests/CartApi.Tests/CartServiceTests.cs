@@ -46,6 +46,12 @@ public class CartServiceTests
     }
 
     [Fact]
+    public void StartCheckout_on_missing_cart_throws_not_found()
+    {
+        Assert.Throws<KeyNotFoundException>(() => _service.StartCheckout("missing"));
+    }
+
+    [Fact]
     public void StartCheckout_on_empty_cart_fails()
     {
         _service.GetOrCreate("zaqi");
@@ -72,9 +78,9 @@ public class CartServiceTests
         _service.StartCheckout("zaqi");
         _clock.Advance(TimeSpan.FromMinutes(5));
 
-        var cancelled = _service.CancelCheckout("zaqi");
+        var result = _service.CancelCheckout("zaqi");
 
-        Assert.True(cancelled);
+        Assert.Equal(CancelCheckoutResult.Cancelled, result);
         var cart = _service.Find("zaqi");
         Assert.NotNull(cart);
         Assert.Equal(CartStatus.Active, cart.Status);
@@ -107,11 +113,37 @@ public class CartServiceTests
     }
 
     [Fact]
-    public void CancelCheckout_without_checkout_does_nothing()
+    public void CancelCheckout_without_checkout_returns_NotInCheckout()
     {
         _service.AddItem("zaqi", "SKU-001", 1, 10m);
 
-        Assert.False(_service.CancelCheckout("zaqi"));
+        Assert.Equal(CancelCheckoutResult.NotInCheckout, _service.CancelCheckout("zaqi"));
         Assert.NotNull(_service.Find("zaqi"));
+    }
+
+    [Fact]
+    public void CancelCheckout_on_missing_cart_returns_NotFound()
+    {
+        Assert.Equal(CancelCheckoutResult.NotFound, _service.CancelCheckout("missing"));
+    }
+
+    [Fact]
+    public async Task Concurrent_AddItem_for_same_user_is_thread_safe()
+    {
+        const int workers = 20;
+        const int additionsPerWorker = 50;
+
+        var tasks = Enumerable.Range(0, workers).Select(_ => Task.Run(() =>
+        {
+            for (var i = 0; i < additionsPerWorker; i++)
+                _service.AddItem("concurrent-user", "SKU-001", 1, 10m);
+        }));
+
+        await Task.WhenAll(tasks);
+
+        var cart = _service.Find("concurrent-user");
+        Assert.NotNull(cart);
+        var item = Assert.Single(cart.Items);
+        Assert.Equal(workers * additionsPerWorker, item.Quantity);
     }
 }

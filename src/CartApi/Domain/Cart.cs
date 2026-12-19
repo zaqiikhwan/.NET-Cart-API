@@ -13,7 +13,15 @@ public sealed record CartItem(string ProductId, int Quantity, decimal UnitPrice)
 
 public sealed class Cart
 {
+    private readonly Lock _sync = new();
     private readonly Dictionary<string, CartItem> _items = new();
+
+    private DateTimeOffset _updatedAt;
+    private CartStatus _status = CartStatus.Active;
+    private DateTimeOffset? _checkoutCancelledAt;
+    private bool _reminderConsent;
+    private int _remindersSent;
+    private DateTimeOffset? _lastReminderAt;
 
     public Cart(string userId, DateTimeOffset createdAt)
     {
@@ -22,20 +30,50 @@ public sealed class Cart
 
         UserId = userId;
         CreatedAt = createdAt;
-        UpdatedAt = createdAt;
+        _updatedAt = createdAt;
     }
 
     public string UserId { get; }
     public DateTimeOffset CreatedAt { get; }
-    public DateTimeOffset UpdatedAt { get; private set; }
-    public CartStatus Status { get; private set; } = CartStatus.Active;
+
+    public DateTimeOffset UpdatedAt { get { lock (_sync) return _updatedAt; } }
+    public CartStatus Status { get { lock (_sync) return _status; } }
 
     /// <summary>When checkout was last cancelled; null if never cancelled (CART-142).</summary>
-    public DateTimeOffset? CheckoutCancelledAt { get; private set; }
+    public DateTimeOffset? CheckoutCancelledAt { get { lock (_sync) return _checkoutCancelledAt; } }
 
-    public IReadOnlyCollection<CartItem> Items => _items.Values;
-    public decimal Total => _items.Values.Sum(i => i.LineTotal);
-    public bool IsEmpty => _items.Count == 0;
+    /// <summary>Explicit marketing reminder consent; off by default (CART-142).</summary>
+    public bool ReminderConsent { get { lock (_sync) return _reminderConsent; } }
+
+    /// <summary>Number of reminders sent in the current cancel cycle (CART-142).</summary>
+    public int RemindersSent { get { lock (_sync) return _remindersSent; } }
+
+    /// <summary>When the last reminder in the current cycle was recorded (CART-142).</summary>
+    public DateTimeOffset? LastReminderAt { get { lock (_sync) return _lastReminderAt; } }
+
+    public IReadOnlyCollection<CartItem> Items
+    {
+        get
+        {
+            lock (_sync) return _items.Values.ToList();
+        }
+    }
+
+    public decimal Total
+    {
+        get
+        {
+            lock (_sync) return _items.Values.Sum(i => i.LineTotal);
+        }
+    }
+
+    public bool IsEmpty
+    {
+        get
+        {
+            lock (_sync) return _items.Count == 0;
+        }
+    }
 
     public void AddItem(string productId, int quantity, decimal unitPrice, DateTimeOffset now)
     {
@@ -45,50 +83,105 @@ public sealed class Cart
             throw new ArgumentOutOfRangeException(nameof(quantity), "Quantity must be positive.");
         if (unitPrice < 0)
             throw new ArgumentOutOfRangeException(nameof(unitPrice), "Price cannot be negative.");
-        EnsureActive();
 
-        _items[productId] = _items.TryGetValue(productId, out var existing)
-            ? existing with { Quantity = existing.Quantity + quantity, UnitPrice = unitPrice }
-            : new CartItem(productId, quantity, unitPrice);
+        lock (_sync)
+        {
+            EnsureActive();
 
-        UpdatedAt = now;
+            _items[productId] = _items.TryGetValue(productId, out var existing)
+                ? existing with { Quantity = checked(existing.Quantity + quantity), UnitPrice = unitPrice }
+                : new CartItem(productId, quantity, unitPrice);
+
+            ResetReminderCycle();
+            _updatedAt = now;
+        }
     }
 
     public bool RemoveItem(string productId, DateTimeOffset now)
     {
-        EnsureActive();
-        var removed = _items.Remove(productId);
-        if (removed) UpdatedAt = now;
-        return removed;
+        lock (_sync)
+        {
+            EnsureActive();
+            var removed = _items.Remove(productId);
+            if (removed)
+            {
+                ResetReminderCycle();
+                _updatedAt = now;
+            }
+            return removed;
+        }
     }
 
     public void StartCheckout(DateTimeOffset now)
     {
-        EnsureActive();
-        if (IsEmpty)
-            throw new InvalidOperationException("Cannot check out an empty cart.");
+        lock (_sync)
+        {
+            EnsureActive();
+            if (_items.Count == 0)
+                throw new InvalidOperationException("Cannot check out an empty cart.");
 
-        Status = CartStatus.CheckingOut;
-        UpdatedAt = now;
+            _status = CartStatus.CheckingOut;
+            ResetReminderCycle();
+            _updatedAt = now;
+        }
     }
 
     /// <summary>
     /// Cancels checkout but keeps the cart: it becomes editable again with the same
-    /// items and prices, and the cancel time is recorded.
+    /// items and prices, and starts a fresh reminder cycle at the cancel time.
     /// </summary>
     public void CancelCheckout(DateTimeOffset now)
     {
-        if (Status != CartStatus.CheckingOut)
-            throw new InvalidOperationException("Cart is not in checkout.");
+        lock (_sync)
+        {
+            if (_status != CartStatus.CheckingOut)
+                throw new InvalidOperationException("Cart is not in checkout.");
 
-        Status = CartStatus.Active;
-        CheckoutCancelledAt = now;
-        UpdatedAt = now;
+            _status = CartStatus.Active;
+            _checkoutCancelledAt = now;
+            _remindersSent = 0;
+            _lastReminderAt = null;
+            _updatedAt = now;
+        }
+    }
+
+    /// <summary>
+    /// Sets explicit reminder consent. Allowed in any status and does not reset the reminder cycle.
+    /// </summary>
+    public void SetReminderConsent(bool value, DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            _reminderConsent = value;
+            _updatedAt = now;
+        }
+    }
+
+    /// <summary>
+    /// Records that a reminder was sent. Throws if the cart is not due at <paramref name="now"/>.
+    /// </summary>
+    public void RecordReminder(DateTimeOffset now)
+    {
+        lock (_sync)
+        {
+            if (!ReminderPolicy.IsDue(this, now))
+                throw new InvalidOperationException("Cart is not due for a reminder.");
+
+            _remindersSent++;
+            _lastReminderAt = now;
+        }
+    }
+
+    private void ResetReminderCycle()
+    {
+        _checkoutCancelledAt = null;
+        _remindersSent = 0;
+        _lastReminderAt = null;
     }
 
     private void EnsureActive()
     {
-        if (Status != CartStatus.Active)
+        if (_status != CartStatus.Active)
             throw new InvalidOperationException("Cart is locked while checkout is in progress.");
     }
 }
