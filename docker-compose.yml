@@ -1,0 +1,19 @@
+services:
+  cart-api:
+    build: .
+    ports:
+      - "5080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__CartDb: "Data Source=/data/cart.db"
+      Auth__MarketingApiKey: "${MARKETING_API_KEY:-dev-marketing-key}"
+      Auth__Jwt__SigningKey: "${JWT_SIGNING_KEY:-dev-only-super-secret-signing-key-min-32-bytes!}"
+      Auth__Jwt__EnableDevTokenEndpoint: "${ENABLE_DEV_TOKEN:-false}"
+      RateLimiting__PermitLimit: "100"
+      RateLimiting__WindowSeconds: "60"
+    volumes:
+      - cart-data:/data
+    restart: unless-stopped
+
+volumes:
+  cart-data:

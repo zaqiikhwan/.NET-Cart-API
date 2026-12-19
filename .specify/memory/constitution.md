@@ -1,50 +1,75 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Cart API Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Test-First (NON-NEGOTIABLE)
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Every behaviour change MUST start with a failing test in `tests/CartApi.Tests`. The test is
+written, seen to fail for the expected reason, and only then made to pass. A change that
+alters an existing behaviour MUST update or replace the test that described the old behaviour.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+Rationale: tests are the executable record of agreed behaviour, and failing first proves the
+test actually checks something.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### II. Domain Rules in the Domain
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+Business rules (validation, state transitions, eligibility decisions) MUST live in
+`src/CartApi/Domain`. Endpoint handlers in `Program.cs` MUST only translate HTTP requests into
+domain calls and map results or exceptions to HTTP responses.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Rationale: rules stay testable without HTTP and do not drift between endpoints.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### III. Time via TimeProvider
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Anything time-based MUST obtain the current time from an injected `TimeProvider`.
+`DateTime.Now`, `DateTime.UtcNow` and `DateTimeOffset.Now` MUST NOT be used in production code.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+Rationale: tests control time precisely and can check exact boundaries.
+
+### IV. Simplicity (No New Packages or Infrastructure)
+
+New NuGet packages, databases, schedulers, message brokers or other infrastructure MUST NOT be
+added unless the feature specification explicitly requires them. Prefer the smallest change to
+existing types.
+
+Rationale: this is a small demo service, and every dependency adds review and operational cost.
+
+### V. Explicit Personal Data
+
+Personal data, including marketing consent, MUST be modelled as explicit fields in the data
+model. It MUST default to the privacy-preserving value and MUST only change through an explicit
+action of the person it concerns. It MUST NOT be inferred or assumed.
+
+Rationale: consent and personal data carry legal weight, and implicit defaults cause violations.
+
+### VI. Small, Reviewable Changes
+
+Each task MUST be small enough to review in one short pull request. Larger features MUST be
+split into independently deliverable slices, such as one per user story.
+
+Rationale: small changes are reviewed properly and are easy to revert.
+
+## Technology Constraints
+
+- .NET 10 (`net10.0`) ASP.NET Core minimal API in `src/CartApi`.
+- xUnit test project in `tests/CartApi.Tests`, using the solution `CartDemo.slnx`.
+- Storage is the in-memory repository unless a specification requires otherwise.
+
+## Development Workflow
+
+- Features follow the Spec Kit flow: specify → plan → tasks → implement.
+- Ambiguous tickets are clarified (for example with `/grill-me`) before specification.
+- `dotnet test CartDemo.slnx` MUST pass before a change is merged.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution supersedes other development practices for this repository. Every plan MUST
+include a Constitution Check against these principles, and any violation MUST be justified in
+the plan's Complexity Tracking table.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+Amendments are made through `/speckit-constitution`, recorded in the Sync Impact Report, and
+versioned with semantic versioning: MAJOR for removing or redefining a principle, MINOR for
+adding a principle or section, and PATCH for clarifications. Reviewers check compliance on
+every pull request.
+
+**Version**: 1.0.0 | **Ratified**: 2026-12-15 | **Last Amended**: 2026-12-15
