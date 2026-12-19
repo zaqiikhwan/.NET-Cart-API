@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace CartApi.Domain;
 
 public enum CancelCheckoutResult
@@ -14,8 +17,13 @@ public enum RecordReminderResult
     NotFound
 }
 
-public sealed class CartService(ICartRepository repository, TimeProvider clock)
+public sealed partial class CartService(
+    ICartRepository repository,
+    TimeProvider clock,
+    ILogger<CartService>? logger = null)
 {
+    private readonly ILogger<CartService> _logger = logger ?? NullLogger<CartService>.Instance;
+
     public Cart GetOrCreate(string userId) =>
         repository.GetOrAdd(userId, id => new Cart(id, clock.GetUtcNow()));
 
@@ -67,6 +75,7 @@ public sealed class CartService(ICartRepository repository, TimeProvider clock)
         }
 
         repository.Save(cart);
+        LogCheckoutCancelled(_logger, userId, cart.Items.Count, cart.Total);
         return CancelCheckoutResult.Cancelled;
     }
 
@@ -77,6 +86,7 @@ public sealed class CartService(ICartRepository repository, TimeProvider clock)
 
         cart.SetReminderConsent(consent, clock.GetUtcNow());
         repository.Save(cart);
+        LogReminderConsentChanged(_logger, userId, consent);
         return cart;
     }
 
@@ -103,6 +113,16 @@ public sealed class CartService(ICartRepository repository, TimeProvider clock)
         }
 
         repository.Save(cart);
+        LogReminderRecorded(_logger, cart.RemindersSent, userId);
         return RecordReminderResult.Recorded;
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Checkout cancelled for user {UserId}; cart kept with {ItemCount} items (total {Total})")]
+    private static partial void LogCheckoutCancelled(ILogger logger, string userId, int itemCount, decimal total);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Reminder consent updated for user {UserId} to {ReminderConsent}")]
+    private static partial void LogReminderConsentChanged(ILogger logger, string userId, bool reminderConsent);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Reminder #{RemindersSent} recorded for user {UserId}")]
+    private static partial void LogReminderRecorded(ILogger logger, int remindersSent, string userId);
 }

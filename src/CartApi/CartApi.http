@@ -1,32 +1,48 @@
 @host = http://localhost:5080
 @user = zaqi
+@shopperKey = dev-shopper-key
+@marketingKey = dev-marketing-key
 
-### Add an item
+### Health check
+GET {{host}}/health
+
+### OpenAPI specification
+GET {{host}}/openapi/v1.json
+
+### Add an item (Shopper)
 POST {{host}}/carts/{{user}}/items
+X-Api-Key: {{shopperKey}}
 Content-Type: application/json
 
 { "productId": "SKU-001", "quantity": 2, "unitPrice": 150000 }
 
-### Give explicit reminder consent
+### Give explicit reminder consent (Shopper)
 PUT {{host}}/carts/{{user}}/reminder-consent
+X-Api-Key: {{shopperKey}}
 Content-Type: application/json
 
 { "consent": true }
 
-### See the cart
+### See the cart (Shopper)
 GET {{host}}/carts/{{user}}
+X-Api-Key: {{shopperKey}}
 
-### Start checkout
+### Start checkout (Shopper)
 POST {{host}}/carts/{{user}}/checkout
+X-Api-Key: {{shopperKey}}
 
 ### Cancel checkout (CART-142: the cart is kept)
 POST {{host}}/carts/{{user}}/checkout/cancel
+X-Api-Key: {{shopperKey}}
 
 ### Cart is still there: 200, status Active, same items, checkoutCancelledAt set
 GET {{host}}/carts/{{user}}
+X-Api-Key: {{shopperKey}}
 
-### List carts due for a reminder (24h / 72h after cancel, within 30 days)
+### List carts due for a reminder (Marketing)
 GET {{host}}/carts/reminders/due
+X-Api-Key: {{marketingKey}}
 
-### Record a sent reminder (204 when due, 409 when not due, 404 when cart missing)
+### Record a sent reminder (Marketing: 204 when due, 409 when not due, 404 when cart missing)
 POST {{host}}/carts/{{user}}/reminders
+X-Api-Key: {{marketingKey}}

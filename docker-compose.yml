@@ -1,0 +1,18 @@
+services:
+  cart-api:
+    build: .
+    ports:
+      - "5080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__CartDb: "Data Source=/data/cart.db"
+      Auth__ShopperApiKey: "${SHOPPER_API_KEY:-dev-shopper-key}"
+      Auth__MarketingApiKey: "${MARKETING_API_KEY:-dev-marketing-key}"
+      RateLimiting__PermitLimit: "100"
+      RateLimiting__WindowSeconds: "60"
+    volumes:
+      - cart-data:/data
+    restart: unless-stopped
+
+volumes:
+  cart-data:

@@ -33,6 +33,33 @@ public sealed class Cart
         _updatedAt = createdAt;
     }
 
+    public static Cart Rehydrate(
+        string userId,
+        DateTimeOffset createdAt,
+        DateTimeOffset updatedAt,
+        CartStatus status,
+        DateTimeOffset? checkoutCancelledAt,
+        bool reminderConsent,
+        int remindersSent,
+        DateTimeOffset? lastReminderAt,
+        IEnumerable<CartItem> items)
+    {
+        var cart = new Cart(userId, createdAt)
+        {
+            _updatedAt = updatedAt,
+            _status = status,
+            _checkoutCancelledAt = checkoutCancelledAt,
+            _reminderConsent = reminderConsent,
+            _remindersSent = remindersSent,
+            _lastReminderAt = lastReminderAt
+        };
+
+        foreach (var item in items)
+            cart._items[item.ProductId] = item;
+
+        return cart;
+    }
+
     public string UserId { get; }
     public DateTimeOffset CreatedAt { get; }
 
